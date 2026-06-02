@@ -29,6 +29,7 @@ public class EndlessLinkedList<T> extends StaticEndlessLinkedList<T> {
 
         if (this.size == 0) {
             this.head.setData(data);
+            this.head.setNext(this.head);
         } else {
             this.head = new Node<T>(data, this.head);
             this.tail.setNext(this.head);
@@ -75,11 +76,11 @@ public class EndlessLinkedList<T> extends StaticEndlessLinkedList<T> {
 
         if (this.size == 0) {
             throw new NoSuchElementException("The LinkedList is empty!");
-        } else if (this.head.getNext() == null) {
-            this.head = new Node<T>();
+        } else if (this.size == 1) {
+            this.head = new Node<T>(null, this.head);
             this.tail = this.head;
-            this.tail.setNext(this.head);
         } else {
+            this.tail.setNext(this.head.getNext());
             this.head = this.head.getNext();
         }
 
@@ -138,25 +139,22 @@ public class EndlessLinkedList<T> extends StaticEndlessLinkedList<T> {
         }
 
         // Check the head and tail first
-        if (this.head.getData() == data) {
+        if (data.equals(this.head.getData())) {
             removeFirst();
             return 0;
-        }
-        if (this.tail.getData() == data) {
-            removeLast();
-            return this.size - 1;
         }
 
         // Traverse until we reach the data or the tail
         int currentIndex = 0;
         Node<T> current = this.head;
-        while (current.getNext() != this.tail && current.getNext().getData() != data) {
+        while (current.getNext() != this.tail && !data.equals(current.getNext().getData())) {
             current = current.getNext();
             currentIndex++;
         }
 
-        if (current.getNext().getData() == data) {
+        if (data.equals(current.getNext().getData())) {
             current.setNext(current.getNext().getNext());
+            this.size--;
             return currentIndex + 1;
         } else {
             throw new NoSuchElementException("The data was not found in the LinkedList!");

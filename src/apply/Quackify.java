@@ -13,11 +13,14 @@ public class Quackify implements StaticQuackify {
     private Iterator<String> queue;
     private String currentSong;
     private Random randomGenerator;
-    private String songOfLastOperation;
-    private int locationOfLastOperation;
-    private final implement.ArrayDeque<Integer> undoQueue;
-    private final implement.ArrayDeque<Integer> redoQueue;
-    private boolean lastOperationWasAnUndo;
+    private final implement.ArrayDeque<Operation<String>> undoDeque;
+    private final implement.ArrayDeque<Operation<String>> redoDeque;
+
+    private enum operationType {
+        ADD,
+        REMOVE,
+        REVERSE
+    }
 
     /**
      * Create instance of Quackify
@@ -26,8 +29,8 @@ public class Quackify implements StaticQuackify {
         this.playing = false;
         this.playlist = new EndlessLinkedList<>();
         this.currentSong = "";
-        this.undoQueue = new ArrayDeque<>();
-        this.redoQueue = new ArrayDeque<>();
+        this.redoDeque = new ArrayDeque<>();
+        this.undoDeque = new ArrayDeque<>();
     }
 
     /**
@@ -144,21 +147,9 @@ public class Quackify implements StaticQuackify {
      */
     @Override
     public void addSong(String song) {
-        if (this.playing) {
-            throw new IllegalStateException("Playlist is playing.");
-        }
-        if (song == null || song.isEmpty()) {
-            throw new IllegalArgumentException("Input cannot be null or empty.");
-        }
-
-        this.playlist.addFirst(song);
-        this.undoQueue.addFirst(0);
-        this.songOfLastOperation = song;
-
-        if (this.lastOperationWasAnUndo) {
-            this.redoQueue.clear();
-        }
-        this.lastOperationWasAnUndo = false;
+        int index = this.internalAddSong(song);
+        this.undoDeque.addFirst(new Operation<>(song, index, operationType.ADD));
+        this.redoDeque.clear();
     }
 
     /**
@@ -172,29 +163,9 @@ public class Quackify implements StaticQuackify {
      */
     @Override
     public void removeSong(String song) {
-        if (this.playing) {
-            throw new IllegalStateException("Playlist is playing.");
-        }
-        if (song == null || song.isEmpty()) {
-            throw new IllegalArgumentException("Input cannot be null or empty.");
-        }
-
-        Iterator<String> tmpQueue = this.playlist.iterator();
-        String current = tmpQueue.next();
-        this.locationOfLastOperation = 0;
-        while (!current.equals(song)) {
-            current = tmpQueue.next();
-            this.locationOfLastOperation++;
-        }
-
-        this.playlist.removeValue(song);
-        this.undoQueue.addFirst(1);
-        this.songOfLastOperation = song;
-
-        if (this.lastOperationWasAnUndo) {
-            this.redoQueue.clear();
-        }
-        this.lastOperationWasAnUndo = false;
+        int index = this.internalRemoveSong(song);
+        this.undoDeque.addFirst(new Operation<>(song, index, operationType.REMOVE));
+        this.redoDeque.clear();
     }
 
     /**
@@ -206,13 +177,8 @@ public class Quackify implements StaticQuackify {
      */
     @Override
     public void reverse() {
-        if (this.playlist.size() == 0 || this.playing) {
-            throw new IllegalStateException("Playlist is playing or empty.");
-        }
-
-        this.playlist.reverse();
-        this.undoQueue.addFirst(2);
-        this.lastOperationWasAnUndo = false;
+        this.internalReverse();
+        this.redoDeque.clear();
     }
 
     /**
@@ -280,7 +246,6 @@ public class Quackify implements StaticQuackify {
                 return false;
             }
         }
-
         return true;
     }
 
@@ -299,24 +264,30 @@ public class Quackify implements StaticQuackify {
      */
     @Override
     public void undo() {
-        if (this.playing || this.undoQueue.size() == 0) {
+        if (this.playing || this.undoDeque.size() == 0) {
             throw new IllegalStateException("Playlist is either playing or has not had any operations.");
         }
-        int lastOperation = this.undoQueue.removeFirst();
-        this.lastOperationWasAnUndo = true;
+        Operation<String> lastOperation = this.undoDeque.removeFirst();
+        operationType lastOperationType = lastOperation.operation();
 
-        switch (lastOperation) {
-        case 0: // undo an add
-            this.removeSong(this.songOfLastOperation);
-            this.redoQueue.addFirst(0);
+        switch (lastOperationType) {
+        case ADD:
+            this.internalRemoveSong(lastOperation.data());
+            this.redoDeque.addFirst(
+                    new Operation<>(lastOperation.data(), lastOperation.location(), operationType.ADD)
+            );
             break;
-        case 1: // undo a remove
-            this.addSongBackAtIndex(this.songOfLastOperation, this.locationOfLastOperation);
-            this.redoQueue.addFirst(1);
+        case REMOVE:
+            this.addSongBackAtIndex(lastOperation.data(), lastOperation.location());
+            this.redoDeque.addFirst(
+                    new Operation<>(lastOperation.data(), lastOperation.location(), operationType.REMOVE)
+            );
             break;
-        case 2: // undo a reverse
-            this.reverse();
-            this.redoQueue.addFirst(2);
+        case REVERSE:
+            this.internalReverse();
+            this.redoDeque.addFirst(
+                    new Operation<>(lastOperation.data(), lastOperation.location(), operationType.REVERSE)
+            );
             break;
         default:
             break;
@@ -340,38 +311,25 @@ public class Quackify implements StaticQuackify {
      */
     @Override
     public void redo() {
-        if (this.playing || this.redoQueue.size() == 0) {
+        if (this.playing || this.redoDeque.size() == 0) {
             throw new IllegalStateException("Playlist is either playing or there is nothing to redo.");
         }
-        int lastOperation = this.redoQueue.removeFirst();
-        this.lastOperationWasAnUndo = false;
+        Operation<String> lastUndo = this.redoDeque.removeFirst();
+        operationType lastUndoType = lastUndo.operation();
 
-        switch (lastOperation) {
-        case 0: // redo an add undo (i.e. undo a remove)
-            this.addSongBackAtIndex(this.songOfLastOperation, this.locationOfLastOperation);
-            this.undoQueue.addFirst(0);
+        switch (lastUndoType) {
+        case ADD: // reverse an add undo, so add song back
+            this.addSongBackAtIndex(lastUndo.data(), lastUndo.location());
             break;
-        case 1: // redo a remove undo (i.e. undo an add, but at specified location)
-            this.removeSongAtIndex(this.locationOfLastOperation);
-            this.undoQueue.addFirst(1);
+        case REMOVE: // reverse a remove undo, so remove song
+            this.removeSongAtIndex(lastUndo.location());
             break;
-        case 2: // redo a reverse undo
-            this.reverse();
-            this.undoQueue.addFirst(2);
+        case REVERSE:
+            this.internalReverse(); // Adds to undo queue
             break;
         default:
             break;
         }
-    }
-
-    /**
-     * Get the current playlist as an iterator
-     *
-     * @return iterator to iterate through the playlist
-     */
-    @Override
-    public Iterator<String> iterator() {
-        return this.playlist.iterator();
     }
 
     /**
@@ -382,22 +340,26 @@ public class Quackify implements StaticQuackify {
      */
     private void addSongBackAtIndex(String song, int index) {
         int i = 0;
-        EndlessLinkedList<String> tmpPlaylist = new EndlessLinkedList<>();
-        for (String s : this.playlist) {
-            if (index == i) {
-                tmpPlaylist.addLast(song);
-            }
+        if (this.playlist.size() == 0) {
+            this.internalAddSong(song);
+        } else {
+            EndlessLinkedList<String> tmpPlaylist = new EndlessLinkedList<>();
+            for (String s : this.playlist) {
+                if (index == i) {
+                    tmpPlaylist.addLast(song);
+                }
 
-            tmpPlaylist.addLast(s);
-            i++;
+                tmpPlaylist.addLast(s);
+                i++;
 
-            if (i == this.size() - 1) {
-                break;
+                if (i >= this.size()) {
+                    break;
+                }
             }
+            this.playlist = tmpPlaylist;
         }
-        this.songOfLastOperation = song;
-        this.locationOfLastOperation = index;
-        this.playlist = tmpPlaylist;
+
+        this.undoDeque.addFirst(new Operation<>(song, index, operationType.ADD));
     }
 
     /**
@@ -407,10 +369,11 @@ public class Quackify implements StaticQuackify {
      */
     private void removeSongAtIndex(int index) {
         int i = 0;
+        String song = "";
         EndlessLinkedList<String> tmpPlaylist = new EndlessLinkedList<>();
         for (String s : this.playlist) {
             if (index == i) {
-                this.songOfLastOperation = s;
+                song = s;
                 i++;
                 continue;
             } else {
@@ -422,7 +385,92 @@ public class Quackify implements StaticQuackify {
                 break;
             }
         }
-        this.locationOfLastOperation = index;
+        this.undoDeque.addFirst(new Operation<>(song, index, operationType.REMOVE));
         this.playlist = tmpPlaylist;
+    }
+
+    /**
+     * Removes the first occurrence of a song from the playlist by song.
+     *
+     * @param song the song to remove from the playlist
+     * @return index of the removed song
+     * @throws IllegalStateException    if the playlist is in a playing state
+     * @throws IllegalArgumentException if {@code song} is {@code null}
+     * @throws IllegalArgumentException if {@code song} is {@code null} or an empty string
+     * @implSpec {@code O(n)} runtime
+     */
+    private int internalRemoveSong(String song) {
+        if (this.playing) {
+            throw new IllegalStateException("Playlist is playing.");
+        }
+        if (song == null || song.isEmpty()) {
+            throw new IllegalArgumentException("Input cannot be null or empty.");
+        }
+
+        // Find the location of the song we are removing incase we undo
+        Iterator<String> tmpQueue = this.playlist.iterator();
+        String current = tmpQueue.next();
+        int index = 0;
+        while (!current.equals(song) && index < this.playlist.size()) {
+            current = tmpQueue.next();
+            index++;
+        }
+
+        // Actually remove the song
+        this.playlist.removeValue(song);
+        return index;
+    }
+
+    /**
+     * Reverses the playlist.
+     *
+     * @throws IllegalStateException if the playlist is empty or playing music
+     * @implSpec <p> {@code O(n)} runtime
+     * <p> {@code O(1)} auxiliary space
+     */
+    private void internalReverse() {
+        if (this.playlist.size() == 0 || this.playing) {
+            throw new IllegalStateException("Playlist is playing or empty.");
+        }
+
+        this.playlist.reverse();
+        this.undoDeque.addFirst(new Operation<>(null, null, operationType.REVERSE));
+    }
+
+    /**
+     * Adds a song to the top of the playlist.
+     *
+     * @param song the song to add to the playlist
+     * @return the location the song was added to
+     * @throws IllegalStateException    if the playlist is in a playing state
+     * @throws IllegalArgumentException if {@code song} is {@code null} or an empty string
+     * @implSpec {@code O(1)} runtime
+     */
+    private int internalAddSong(String song) {
+        if (this.playing) {
+            throw new IllegalStateException("Playlist is playing.");
+        }
+        if (song == null || song.isEmpty()) {
+            throw new IllegalArgumentException("Input cannot be null or empty.");
+        }
+
+        this.playlist.addFirst(song);
+        return 0;
+    }
+
+    private record Operation<T>(T data, Integer location, operationType operation) {
+        /**
+         * Create a container to store each operation with its associated data
+         *
+         * @param data      The data that was operated on (can be null in the case of reverse)
+         * @param location  Where in the playlist it was done (can be null in the case of reverse)
+         * @param operation What type of operation was preformed
+         * @throws IllegalArgumentException if operation is null
+         */
+        private Operation {
+            if (operation == null) {
+                throw new IllegalArgumentException("Cannot add null operation to operation deque");
+            }
+        }
     }
 }

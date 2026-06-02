@@ -93,7 +93,7 @@ public class EndlessStudentTest {
         endlessLinkedList.addLast(expected[2]);
         endlessLinkedList.addLast(expected[3]);
 
-        Iterator<String> iterator = endlessLinkedList.iterator();;
+        Iterator<String> iterator = endlessLinkedList.iterator();
         for (int i = 0; i < expected.length; ++i) {
             assertEquals("Elements at index " + i + " do not match", expected[i], iterator.next());
         }

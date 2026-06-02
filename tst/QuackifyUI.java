@@ -44,9 +44,9 @@ public class QuackifyUI {
 
     private static final int FRAME_WIDTH = 800;
     private static final int FRAME_HEIGHT = 600;
-    private static final int FONT_SIZE_TITLE = 16;
-    private static final int FONT_SIZE_INFO = 12;
-    private static final int FONT_SIZE_LIST = 14;
+    private static final int FONT_SIZE_TITLE = 20;
+    private static final int FONT_SIZE_INFO = 16;
+    private static final int FONT_SIZE_LIST = 18;
     private static final int LED_SIZE = 12;
     private static final int CONFETTI_HEIGHT = 200;
     private static final int BUTTON_WIDTH = 120;

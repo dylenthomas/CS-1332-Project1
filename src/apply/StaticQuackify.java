@@ -177,11 +177,4 @@ public interface StaticQuackify {
      * @implSpec {@code O(n)} runtime
      */
     void redo();
-
-    /**
-     * Get the current playlist as an iterator
-     *
-     * @return iterator to iterate through the playlist
-     */
-    Iterator<String> iterator();
 }

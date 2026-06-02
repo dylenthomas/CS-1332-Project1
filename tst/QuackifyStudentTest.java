@@ -108,9 +108,10 @@ public class QuackifyStudentTest {
 
     private String[] toArray(StaticQuackify q) {
         String[] out = new String[q.size()];
-        Iterator<String> iterator = q.iterator();
-        for (int i = 0; i < q.size(); i++) {
-            out[i] = iterator.next();
+        int i = 0;
+        for (String s : q.getPlaylist()) {
+            if (i >= out.length) break;
+            out[i++] = s;
         }
         return out;
     }
